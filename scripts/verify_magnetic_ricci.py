@@ -214,7 +214,39 @@ def verify_theorem2_k3_c4():
     # Exact miracle: S2_4 == [[1, 1], [1, 1]] identically for ALL theta != 0!
     assert S2_4 == Matrix([[1, 1], [1, 1]]), f"Expected [[1,1],[1,1]] on C_4(theta), got {S2_4}"
 
-    print("[PASS] Theorem 2: Exact symbolic K_3(theta) = (5 - sqrt(17 + 8 cos theta))/4 and C_4(theta) Schur == [[1,1],[1,1]]")
+    # --- (2c) C_5(theta): edge {2, 3} never enters Gamma_2(0); exact curvature == 0 for ALL theta ---
+    L5 = Matrix([
+        [-2, 1, 0, 0, wb],
+        [1, -2, 1, 0, 0],
+        [0, 1, -2, 1, 0],
+        [0, 0, 1, -2, 1],
+        [w, 0, 0, 1, -2],
+    ])
+    G5 = make_G(L5, 5)
+    G2_5 = (Rational(1, 2) * (G5[1] + G5[4] - 2 * G5[0])
+            - Rational(1, 2) * (G5[0] * L5 + dagger(L5) * G5[0])).applyfunc(simplify)
+    # Basis: (f0, f2, f3, u1, u4) with f1 = f0 + u1, f4 = w*(f0 + u4)
+    T5 = Matrix([
+        [1, 0, 0, 0, 0],
+        [1, 0, 0, 1, 0],
+        [0, 1, 0, 0, 0],
+        [0, 0, 1, 0, 0],
+        [w, 0, 0, 0, w],
+    ])
+    G5_b = (dagger(T5) * G5[0] * T5).applyfunc(simplify)
+    assert G5_b == Matrix.diag(0, 0, 0, Rational(1, 2), Rational(1, 2))
+    G2_5b = (dagger(T5) * G2_5 * T5).applyfunc(expand)
+    # Eliminate (f2, f3) (indices 1, 2) directly: each has 1 edge into B_1(0), so G2_5b[1:3, 1:3] == (1/4) I_2!
+    assert G2_5b[1:3, 1:3] == Rational(1, 4) * eye(2)
+    C23 = G2_5b[1:3, [0, 3, 4]]
+    M3_5 = (G2_5b[[0, 3, 4], [0, 3, 4]] - 4 * dagger(C23) * C23).applyfunc(expand)
+    # Row 0 / Col 0 (f0) vanishes identically: G2_5 is independent of f0 (constant section in ker),
+    # and the remaining 2x2 block on (u1, u4) has min eigenvalue 0 ([[1/2, 1/2], [1/2, 1/2]] -> {2, 0})!
+    assert M3_5[0, :] == zeros(1, 3) and M3_5[:, 0] == zeros(3, 1)
+    S2_5 = (2 * M3_5[1:3, 1:3]).applyfunc(expand)
+    assert S2_5 == Matrix([[1, 1], [1, 1]]), f"Expected [[1,1],[1,1]] on C_5(theta), got {S2_5}"
+
+    print("[PASS] Theorem 2: Exact symbolic K_3(theta), C_4(theta) == [[1,1],[1,1]], and C_5(theta) == 0")
 
 
 def verify_theorem3_qd_plaquette_formula():
@@ -320,21 +352,74 @@ def verify_theorem3_qd_plaquette_formula():
         res_circ = ((M3_v2 * v_fourier - lam_circ * v_fourier) * SW2).applyfunc(expand)
     assert res_circ == zeros(3, 1), f"Circulant eigenvector identity failed: {res_circ}"
 
-    # Also verify exact Vertex 0 (th, th, th) at pi/3 has exact characteristic polynomial (x - 2)(x^2 - x - 1),
-    # giving exact eigenvalues {2, (1 + sqrt(5))/2, (1 - sqrt(5))/2}!
-    sub_v0 = {p01: th, p02: th, p12: th}
-    W0 = W.subs(sub_v0)
-    b0 = b_vec.subs(sub_v0)
-    SW0 = SW.subs(sub_v0)
-    M3_v0 = 2 * eye(3) + 2 * W0 - (b0 * dagger(b0)) / SW0
-    M_pi3 = M3_v0.subs(th, sp.pi / 3).applyfunc(lambda e: sp.expand_complex(e))
+    # Also verify exact ALL-theta characteristic polynomial of Type-I vertex v0 (fluxes (th, th, th)):
+    # charpoly(M(v0, th)) == (x - 2) * (3*x^2 - 2*(1+cos th)*x - 2*(1+cos th)) / 3 identically!
+    c_sym, s_sym = symbols("c s", real=True)
+    e_cs = c_sym + I * s_sym
+    eb_cs = c_sym - I * s_sym
+    W_cs = Matrix([
+        [0, (1 - e_cs) / 2, (1 - e_cs) / 2],
+        [(1 - eb_cs) / 2, 0, (1 - e_cs) / 2],
+        [(1 - eb_cs) / 2, (1 - eb_cs) / 2, 0],
+    ])
+    b_cs = W_cs * Matrix([1, 1, 1])
+    SW_cs = Rational(3, 2) * (1 - c_sym)
+    M_v0_cs = (2 * eye(3) + 2 * W_cs - (b_cs * dagger(b_cs)) / SW_cs).applyfunc(
+        lambda q: simplify(expand(q).subs(s_sym ** 2, 1 - c_sym ** 2))
+    )
     x_sym = Symbol("x")
-    cp_pi3 = sp.factor(sp.expand(M_pi3.charpoly(x_sym).as_expr()))
-    assert sp.expand(cp_pi3 - (x_sym - 2) * (x_sym ** 2 - x_sym - 1)) == 0, f"Unexpected pi/3 charpoly: {cp_pi3}"
-    lam_golden = (1 - sqrt(5)) / 2
-    assert sp.expand(cp_pi3.subs(x_sym, lam_golden)) == 0, "Expected (1-sqrt(5))/2 as exact eigenvalue at pi/3!"
+    cp_v0_all = simplify(
+        expand(M_v0_cs.charpoly(x_sym).as_expr()).subs({s_sym ** 4: (1 - c_sym ** 2) ** 2, s_sym ** 2: 1 - c_sym ** 2})
+    )
+    cp_expected = (x_sym - 2) * (3 * x_sym ** 2 - 2 * (1 + c_sym) * x_sym - 2 * (1 + c_sym)) / 3
+    assert expand(cp_v0_all - cp_expected) == 0, f"Unexpected all-theta v0 charpoly: {cp_v0_all}"
 
-    print("[PASS] Theorem 3: Exact 3-flux symbolic Q_3 master plaquette formula & special exact spectra (pi/3, pi/2, 2pi/3, pi)")
+    # Verify all 8 vertices of Q_3 under oriented Landau gauge sigma(v, v^e_k) = exp(i * (-1)^{v_k} * th * sum_{j<k} v_j)
+    # satisfy exact unitarity sigma(u, v) = conj(sigma(v, u)) and partition into exactly 6 Type-I + 2 Type-II orbits!
+    def landau_phase(v_bits, k):
+        sgn = 1 if v_bits[k] == 0 else -1
+        return sgn * sum(v_bits[j] for j in range(k))
+
+    orbit_counts = {"type1": 0, "type2": 0}
+    for b0 in (0, 1):
+        for b1 in (0, 1):
+            for b2 in (0, 1):
+                v = (b0, b1, b2)
+                for k in range(3):
+                    u = list(v); u[k] ^= 1; u = tuple(u)
+                    assert landau_phase(v, k) + landau_phase(u, k) == 0, "Landau gauge violates sigma_{yx}=sigma_{xy}^*"
+                fl = {}
+                for i in range(3):
+                    for j in range(i + 1, 3):
+                        v1 = list(v); v1[i] ^= 1
+                        v2 = list(v1); v2[j] ^= 1
+                        v3 = list(v); v3[j] ^= 1
+                        fl[(i, j)] = landau_phase(v, i) + landau_phase(tuple(v1), j) + landau_phase(tuple(v2), i) + landau_phase(tuple(v3), j)
+                # Build exact matrix for this vertex at c_sym, s_sym (using exp(i*sgn*th) = c + i*sgn*s)
+                Wv = zeros(3, 3)
+                for (i, j), sgn in fl.items():
+                    assert sgn in (-1, 1)
+                    ep = c_sym + I * sgn * s_sym
+                    em = c_sym - I * sgn * s_sym
+                    Wv[i, j] = (1 - ep) / 2
+                    Wv[j, i] = (1 - em) / 2
+                bv = Wv * Matrix([1, 1, 1])
+                Mv = (2 * eye(3) + 2 * Wv - (bv * dagger(bv)) / SW_cs).applyfunc(
+                    lambda q: simplify(expand(q).subs(s_sym ** 2, 1 - c_sym ** 2))
+                )
+                cp_v = simplify(
+                    expand(Mv.charpoly(x_sym).as_expr()).subs({s_sym ** 4: (1 - c_sym ** 2) ** 2, s_sym ** 2: 1 - c_sym ** 2})
+                )
+                cp_t2 = (x_sym - 2) * ((x_sym - 1 - c_sym) ** 2 - 3 * (1 - c_sym ** 2))
+                if expand(cp_v - cp_expected) == 0:
+                    orbit_counts["type1"] += 1
+                elif expand(cp_v - cp_t2) == 0:
+                    orbit_counts["type2"] += 1
+                else:
+                    raise AssertionError(f"Vertex {v} charpoly {cp_v} matched neither Type I nor Type II!")
+    assert orbit_counts == {"type1": 6, "type2": 2}, f"Unexpected Q_3 orbit counts: {orbit_counts}"
+
+    print("[PASS] Theorem 3: Exact 3-flux Q_3 master plaquette formula, all-theta Type-I/II charpolys, & 8-vertex Q_3 orbit proof")
 
 
 def verify_theorem4_z2_frustration_spectra():

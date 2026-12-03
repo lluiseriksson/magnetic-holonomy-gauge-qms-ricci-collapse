@@ -28,8 +28,8 @@ def q3_iso_exact(th):
     def min_eig(fl):
         W = np.zeros((3, 3), dtype=complex)
         for (i, j), p in fl.items():
-            W[i, j] = 0.5 * (1.0 - np.exp(-1j * p))
-            W[j, i] = 0.5 * (1.0 - np.exp(1j * p))
+            W[i, j] = 0.5 * (1.0 - np.exp(1j * p))
+            W[j, i] = 0.5 * (1.0 - np.exp(-1j * p))
         b = W @ np.ones(3, dtype=complex)
         SW = sum(np.sin(0.5 * p) ** 2 for p in fl.values())
         M = 2.0 * np.eye(3) + 2.0 * W - np.outer(b, b.conj()) / SW
